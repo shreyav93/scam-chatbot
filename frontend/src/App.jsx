@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import DeveloperPage from "./DeveloperPage";
+import ShareButton from './ShareButton'
 
 async function getAnswer(question) {
   const res = await fetch('/api/ask/', {
@@ -170,7 +171,7 @@ export default function App() {
             </p>
           )}
 
-                {messages.map((message) => (
+                {messages.map((message, index) => (
           <article key={message.id} className={`message message-${message.role}`}>
             <strong>{message.role === 'user' ? 'You' : 'Scam Support'}</strong>
             <p style={{ whiteSpace: 'pre-wrap' }}>{message.text}</p>
@@ -198,6 +199,12 @@ export default function App() {
                     ))}
                 </ol>
               </section>
+            )}
+            {message.role === 'assistant' && (
+              <ShareButton
+                message={message}
+                question={messages[index - 1]?.role === 'user' ? messages[index - 1].text : ''}
+              />
             )}
           </article>
         ))}

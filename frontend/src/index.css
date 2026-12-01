@@ -96,6 +96,71 @@ textarea {
   }
 }
 
+/* Share button */
+.share {
+  max-width: 700px;
+  margin: 1rem auto 0;
+  text-align: left;
+}
+
+.share-toggle,
+.share-actions button,
+.share-link {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
+  background: #fff;
+  color: #25205c;
+  border: 2px solid #25205c;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.share-toggle:hover,
+.share-actions button:hover,
+.share-link:hover {
+  background: #25205c;
+  color: #fff;
+}
+
+.share-panel {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #636375;
+  border-radius: 8px;
+  color: #08060d;
+}
+
+.share-panel p {
+  margin: 0 0 0.5rem;
+}
+
+.share-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.share-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.share-status {
+  min-height: 1.5em;
+  margin: 0.5rem 0 0;
+  color: #1b7f3b;
+  font-weight: 600;
+}
 
 /* :root {
   --text: #6b6375;
