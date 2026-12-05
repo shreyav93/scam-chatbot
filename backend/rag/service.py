@@ -29,27 +29,41 @@ def retrieve(query, k=4):
     return [(chunks[i], float(scores[i])) for i in top if scores[i] >= MIN_SCORE]
 
 
-PROMPT = """You explain possible scams to older adults in plain, short sentences.
+BASE_PROMPT = """You explain possible scams to older adults in plain, short sentences.
 Use ONLY the numbered sources. Put the source number after each claim, like [1].
 Never say a message is definitely safe or definitely a scam.
 Never ask for personal details.
+
 Format exactly:
 Warning signs I notice:
 - ...
 What to do next:
 - ...
+
 If the sources do not cover this, say: "My sources don't cover this."
+
 End with one final line, exactly one of:
-Source check: agree      (the sources say consistent things about this message)
-Source check: partial    (the sources only cover part of this message)
-Source check: conflict   (the sources disagree with each other)
-
-SOURCES:
-{context}
-
-MESSAGE:
-{question}
+Source check: agree
+Source check: partial
+Source check: conflict
 """
+
+PROMPTS = {
+    "factual": """
+Give a short, direct answer to the user's question.
+Focus on providing accurate information from the sources.
+""",
+
+    "explanation": """
+Explain the topic clearly and step by step.
+Use simple language appropriate for older adults.
+""",
+
+    "advice": """
+Focus on practical, safety-focused next steps.
+Give clear instructions the user can follow.
+"""
+}
 
 NO_SOURCE_ANSWER = (
     "I couldn't find guidance on this in my trusted sources. Don't click links or "
@@ -98,7 +112,9 @@ def answer(question, visitor_id="local"):
         f"[{i + 1}] ({c.source.publisher}: {c.source.title})\n{c.text}"
         for i, (c, _) in enumerate(hits)
     )
-    raw = generate(PROMPT.format(context=context, question=question), visitor_id).strip()
+    prompt = build_prompt(question, context)
+    intent = classify_intent(question)
+    raw = generate(prompt, visitor_id).strip()
     text, agreement = confidence.split_agreement(raw)
     if not text:
         return {"answer": NO_SOURCE_ANSWER, "sources": [], "confidence": confidence.no_support()}
@@ -116,4 +132,34 @@ def answer(question, visitor_id="local"):
          "cited": (i + 1) in cited, **detail}
         for i, ((c, _), detail) in enumerate(zip(hits, details))
     ]
-    return {"answer": text, "sources": sources, "confidence": conf}
+    return {"answer": text, "sources": sources, "confidence": conf, "intent": intent}
+
+def classify_intent(question):
+    q = question.lower()
+
+    if q.startswith(("what is", "who is", "when is")):
+        return "factual"
+
+    if q.startswith(("how does", "why does", "explain")):
+        return "explanation"
+
+    if any(phrase in q for phrase in ("what should i do", "how should i")):
+        return "advice"
+
+    return "explanation"
+
+def build_prompt(question, context):
+    intent = classify_intent(question)
+    print(f"Question: {question}")
+    print(f"Selected intent: {intent}")
+
+    return f"""{BASE_PROMPT}
+
+{PROMPTS[intent]}
+
+SOURCES:
+{context}
+
+MESSAGE:
+{question}
+"""

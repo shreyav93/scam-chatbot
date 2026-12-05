@@ -117,6 +117,7 @@ export default function App() {
         id: crypto.randomUUID(), role: 'assistant',
         text: data.answer, sources: data.sources ?? [],
         confidence: data.confidence ?? null,
+        intent: data.intent ?? null,
       }
 
       setMessages((previous) => [...previous, assistantMessage])
@@ -172,7 +173,15 @@ export default function App() {
 
                 {messages.map((message) => (
           <article key={message.id} className={`message message-${message.role}`}>
-            <strong>{message.role === 'user' ? 'You' : 'Scam Support'}</strong>
+            <div className="message-header">
+              <strong>{message.role === 'user' ? 'You' : 'Scam Support'}</strong>
+
+              {message.role === 'assistant' && message.intent && (
+                <span className="intent-badge">
+                  {message.intent.charAt(0).toUpperCase() + message.intent.slice(1)}
+                </span>
+              )}
+            </div>
             <p style={{ whiteSpace: 'pre-wrap' }}>{message.text}</p>
             {message.confidence && <ConfidenceSummary confidence={message.confidence} />}
             {message.sources?.length > 0 && (
