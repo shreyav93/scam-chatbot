@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  <li><a href="{% url 'admin:rag_querylog_performance' %}">Performance dashboard</a></li>
+  {{ block.super }}
+{% endblock %}

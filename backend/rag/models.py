@@ -22,12 +22,19 @@ class UsageCounter(models.Model):
     count = models.PositiveIntegerField(default=0)
 
 class QueryLog(models.Model):
-    timestamp = models.DateTimeField(auto_now_add=True)
+    FAILURE_STATUS = 400   # any 4xx/5xx response means the user did not get an answer
+
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
     response_time_ms = models.FloatField()
     status_code = models.PositiveSmallIntegerField()
+    error_type = models.CharField(max_length=100, blank=True)
 
     class Meta:
         ordering = ["-timestamp"]
 
     def __str__(self):
         return f"{self.timestamp} - HTTP {self.status_code}"
+
+    @property
+    def is_failure(self):
+        return self.status_code >= self.FAILURE_STATUS

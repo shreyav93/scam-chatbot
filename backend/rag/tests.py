@@ -1,9 +1,15 @@
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+from django.utils import timezone
 
-from . import confidence
+from . import confidence, metrics
+from .guardrails import LimitReached
+from .models import QueryLog
 
 TODAY = date(2026, 11, 10)
 
@@ -129,3 +135,129 @@ class AssessTests(SimpleTestCase):
         full = self.assess(hits)[0]["factors"]["relevance"]["score"]
         partial_conf = self.assess(hits, answer=uncited)[0]
         self.assertLess(partial_conf["factors"]["relevance"]["score"], full)
+
+
+def log(ms, status=200, error_type="", days_ago=0):
+    entry = QueryLog.objects.create(response_time_ms=ms, status_code=status, error_type=error_type)
+    if days_ago:
+        QueryLog.objects.filter(pk=entry.pk).update(timestamp=timezone.now() - timedelta(days=days_ago))
+    return entry
+
+
+class MetricsTests(TestCase):
+    def test_summary_with_no_traffic(self):
+        stats = metrics.summarize(QueryLog.objects.all())
+        self.assertEqual(stats["total"], 0)
+        self.assertEqual(stats["failure_rate"], 0.0)
+        self.assertIsNone(stats["avg_ms"])
+
+    def test_summary_counts_4xx_and_5xx_as_failures(self):
+        log(100)
+        log(300)
+        log(50, 400, "invalid_input")
+        log(1000, 502, "RuntimeError")
+        stats = metrics.summarize(QueryLog.objects.all())
+        self.assertEqual(stats["total"], 4)
+        self.assertEqual(stats["failed"], 2)
+        self.assertEqual(stats["server_errors"], 1)
+        self.assertEqual(stats["client_errors"], 1)
+        self.assertEqual(stats["failure_rate"], 50.0)
+        self.assertEqual(stats["avg_ms"], 362.5)
+        self.assertEqual(stats["avg_success_ms"], 200.0)
+        self.assertEqual(stats["max_ms"], 1000.0)
+
+    def test_window_excludes_older_logs(self):
+        log(100)
+        log(100, days_ago=10)
+        logs, start_date = metrics.window(7)
+        self.assertEqual(logs.count(), 1)
+        self.assertEqual(start_date, timezone.localdate() - timedelta(days=6))
+
+    def test_daily_history_fills_quiet_days(self):
+        log(100)
+        log(300, 502, "RuntimeError")
+        log(200, days_ago=2)
+        logs, start_date = metrics.window(7)
+        history = metrics.daily_history(logs, start_date)
+        self.assertEqual(len(history), 7)
+        today, yesterday, two_days_ago = history[:3]
+        self.assertEqual(today["day"], timezone.localdate())
+        self.assertEqual((today["total"], today["failed"], today["failure_rate"]), (2, 1, 50.0))
+        self.assertEqual(today["avg_ms"], 200.0)
+        self.assertEqual((yesterday["total"], yesterday["avg_ms"]), (0, None))
+        self.assertEqual(two_days_ago["total"], 1)
+
+    def test_failure_breakdown_groups_by_cause(self):
+        log(10, 429, "rate_limited")
+        log(10, 429, "rate_limited")
+        log(10, 502, "RuntimeError")
+        log(10)
+        breakdown = metrics.failure_breakdown(QueryLog.objects.all())
+        self.assertEqual(breakdown[0], {"status_code": 429, "error_type": "rate_limited", "count": 2})
+        self.assertEqual(len(breakdown), 2)
+
+
+class AskLoggingTests(TestCase):
+    def post(self, body):
+        return self.client.post("/api/ask/", body, content_type="application/json")
+
+    @patch("rag.views.answer", return_value={"answer": "ok"})
+    def test_success_is_logged_without_error(self, _):
+        self.assertEqual(self.post({"question": "Is this a scam?"}).status_code, 200)
+        entry = QueryLog.objects.get()
+        self.assertEqual((entry.status_code, entry.error_type), (200, ""))
+        self.assertGreaterEqual(entry.response_time_ms, 0)
+
+    def test_invalid_input_is_logged(self):
+        self.post({"question": ""})
+        self.assertEqual(QueryLog.objects.get().error_type, "invalid_input")
+
+    @patch("rag.views.answer", side_effect=LimitReached("Daily limit reached"))
+    def test_rate_limit_is_logged(self, _):
+        self.assertEqual(self.post({"question": "hi"}).status_code, 429)
+        self.assertEqual(QueryLog.objects.get().error_type, "rate_limited")
+
+    @patch("rag.views.answer", side_effect=TimeoutError("model timed out"))
+    def test_generation_error_records_exception_type(self, _):
+        with self.assertLogs("rag.views", level="ERROR"):
+            self.assertEqual(self.post({"question": "hi"}).status_code, 502)
+        entry = QueryLog.objects.get()
+        self.assertEqual((entry.status_code, entry.error_type), (502, "TimeoutError"))
+        self.assertTrue(entry.is_failure)
+
+
+class PerformanceDashboardTests(TestCase):
+    url = reverse("admin:rag_querylog_performance")
+
+    def test_requires_staff_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("admin:login"), response["Location"])
+
+    def test_staff_without_view_permission_is_denied(self):
+        self.client.force_login(User.objects.create_user("staff", password="x", is_staff=True))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_renders_metrics_for_admin(self):
+        log(100)
+        log(300)
+        log(800, 502, "RuntimeError")
+        self.client.force_login(User.objects.create_superuser("admin", password="x"))
+        response = self.client.get(self.url, {"days": 7})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["days"], 7)
+        self.assertEqual(response.context["summary"]["failed"], 1)
+        self.assertEqual(response.context["summary"]["failure_rate"], 33.3)
+        self.assertEqual(response.context["summary"]["avg_ms"], 400.0)
+        self.assertEqual(len(response.context["history"]), 7)
+        self.assertContains(response, "RuntimeError")
+
+    def test_invalid_range_falls_back_to_default(self):
+        self.client.force_login(User.objects.create_superuser("admin", password="x"))
+        response = self.client.get(self.url, {"days": "abc"})
+        self.assertEqual(response.context["days"], 30)
+
+    def test_changelist_links_to_dashboard(self):
+        self.client.force_login(User.objects.create_superuser("admin", password="x"))
+        response = self.client.get(reverse("admin:rag_querylog_changelist"))
+        self.assertContains(response, self.url)
