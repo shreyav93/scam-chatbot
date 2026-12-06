@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import os
+import uuid
 
 from django.db import transaction
 from django.utils import timezone
@@ -25,34 +26,42 @@ def chunk_text(text: str, chunk_size: int = 250, overlap: int = 40):
   return chunks
 
 
+
 def ingest_document(title, publisher, url, text, category="", channel=""):
-  """Hashes content, embeds chunks, then swaps them in atomically."""
-  text = text.strip()
-  if not text:
-    raise ValueError("No readable text found.")
-  content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    text = text.strip()
+    if not text:
+        raise ValueError("No readable text found.")
 
-  text_chunks = chunk_text(text)
-  vectors = list(_embedder().embed(text_chunks))   # slow step first, outside the transaction
+    content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    text_chunks = chunk_text(text)
+    vectors = list(_embedder().embed(text_chunks))
 
-  with transaction.atomic():
-    source, _ = Source.objects.update_or_create(
-        url=url,
-        defaults={
-            "title": title,
-            "publisher": publisher,
-            "category": category,
-            "channel": channel,
-            "content_hash": content_hash,
-            "last_ingested": timezone.now(),
-        },
-    )
-    source.chunks.all().delete()
-    Chunk.objects.bulk_create(
-        Chunk(source=source, position=i, text=t, embedding=v.tolist())
-        for i, (t, v) in enumerate(zip(text_chunks, vectors))
-    )
-  return source
+    # Give uploads without a URL a unique internal identifier.
+    if not url:
+        url = f"https://uploads.invalid/{uuid.uuid4()}"
+
+    with transaction.atomic():
+        source, _ = Source.objects.update_or_create(
+            url=url,
+            defaults={
+                "title": title,
+                "publisher": publisher,
+                "category": category,
+                "channel": channel,
+                "content_hash": content_hash,
+                "last_ingested": timezone.now(),
+            },
+        )
+
+        source.chunks.all().delete()
+
+        Chunk.objects.bulk_create(
+            Chunk(source=source, position=i, text=t, embedding=v.tolist())
+            for i, (t, v) in enumerate(zip(text_chunks, vectors))
+        )
+
+    return source
+
 
 
 def extract_text(data: bytes, ext: str) -> str:
