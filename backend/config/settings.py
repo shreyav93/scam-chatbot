@@ -147,6 +147,12 @@ CSRF_TRUSTED_ORIGINS = [
     *[o for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o],
 ]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-if not DEBUG:
+# if not DEBUG:
+#     SESSION_COOKIE_SECURE = True
+#     CSRF_COOKIE_SECURE = True
+if DEBUG:
+    SESSION_COOKIE_SECURE = False
+    CSRF_COOKIE_SECURE = False
+else:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
