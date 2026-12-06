@@ -20,3 +20,14 @@ class Chunk(models.Model):
 class UsageCounter(models.Model):
     key = models.CharField(max_length=100, unique=True)
     count = models.PositiveIntegerField(default=0)
+
+class QueryLog(models.Model):
+    timestamp = models.DateTimeField(auto_now_add=True)
+    response_time_ms = models.FloatField()
+    status_code = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"{self.timestamp} - HTTP {self.status_code}"
