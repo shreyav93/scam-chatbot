@@ -147,12 +147,22 @@ export default function App() {
         </p>
       </header>
 
-      <div className="app-tabs">
-        <button onClick={() => setActiveTab("chat")}>
+      <div className="app-tabs" role="group" aria-label="Choose a page">
+        <button 
+          type="button"
+          className={activeTab === 'chat' ? 'active-tab' : ''}
+          aria-pressed={activeTab === 'chat'}
+          onClick={() => setActiveTab('chat')}
+        >
           Chatbot
         </button>
 
-        <button onClick={() => setActiveTab("developer")}>
+        <button 
+          type="button"
+          className={activeTab === 'developer' ? 'active-tab' : ''}
+          aria-pressed={activeTab === 'developer'}
+          onClick={() => setActiveTab('developer')}
+        >
           For Developers
         </button>
       </div>
@@ -251,7 +261,9 @@ export default function App() {
       )}
       {/* DEVELOPER PAGE */}
       {activeTab === "developer" && (
-        <DeveloperPage />
+        <div className="developer-page">
+          <DeveloperPage />
+        </div>
       )}
 
     </main>
