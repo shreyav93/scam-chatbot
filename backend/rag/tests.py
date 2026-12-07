@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from . import confidence, metrics
 from .guardrails import LimitReached
-from .models import QueryLog
+from .ingestion import UPLOAD_URL_PREFIX
+from .models import Chunk, QueryLog, Source
 
 TODAY = date(2026, 11, 10)
 
@@ -261,3 +262,106 @@ class PerformanceDashboardTests(TestCase):
         self.client.force_login(User.objects.create_superuser("admin", password="x"))
         response = self.client.get(reverse("admin:rag_querylog_changelist"))
         self.assertContains(response, self.url)
+
+
+def fake_ingest(name, force, stdout, stderr):
+    """Stands in for the ingest command: re-embeds the first web source, fails the second."""
+    web = Source.objects.filter(url__startswith="https://ftc.gov").get()
+    Chunk.objects.create(source=web, position=0, text="fresh", embedding=[1, 0, 0])
+    stdout.write(f"ingested: {web.title} (1 chunks)\n")
+    stderr.write("SKIP (fetch failed): https://down.example/\n")
+
+
+class ReingestAdminTests(TestCase):
+    url = reverse("admin:rag_source_reingest")
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser("admin", password="x"))
+        self.web = Source.objects.create(title="FTC", publisher="FTC", url="https://ftc.gov/a",
+                                         content_hash="old")
+        self.down = Source.objects.create(title="Down", publisher="X", url="https://down.example/")
+        self.upload = Source.objects.create(title="Upload", publisher="Me",
+                                            url=f"{UPLOAD_URL_PREFIX}abc")
+        for s in (self.web, self.down, self.upload):
+            Chunk.objects.create(source=s, position=0, text="stale", embedding=[0, 1, 0])
+
+    def test_changelist_links_to_reingest(self):
+        self.assertContains(self.client.get(reverse("admin:rag_source_changelist")), self.url)
+
+    def test_get_asks_for_confirmation_without_clearing(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "Yes, clear and re-ingest")
+        self.assertEqual(response.context["chunk_count"], 2)
+        self.assertEqual(Chunk.objects.count(), 3)
+
+    @patch("rag.ingestion.call_command")
+    def test_post_without_confirm_does_nothing(self, cmd):
+        self.client.post(self.url)
+        cmd.assert_not_called()
+        self.assertEqual(Chunk.objects.count(), 3)
+
+    @patch("rag.ingestion.call_command", side_effect=fake_ingest)
+    def test_confirm_clears_and_force_reingests(self, cmd):
+        response = self.client.post(self.url, {"confirm": "yes"}, follow=True)
+        self.assertEqual(cmd.call_args.args, ("ingest",))
+        self.assertTrue(cmd.call_args.kwargs["force"])
+        self.assertEqual(list(self.web.chunks.values_list("text", flat=True)), ["fresh"])
+        self.assertFalse(self.down.chunks.exists())
+        self.assertEqual(self.upload.chunks.get().text, "stale")
+        self.assertContains(response, "Cleared 2 chunks and re-ingested 1 sources (1 new chunks)")
+        self.assertContains(response, "https://down.example/")
+
+    @patch("rag.ingestion.call_command", side_effect=RuntimeError("model download failed"))
+    def test_crash_keeps_existing_knowledge_base(self, _):
+        response = self.client.post(self.url, {"confirm": "yes"}, follow=True)
+        self.assertContains(response, "model download failed")
+        self.assertEqual(Chunk.objects.filter(text="stale").count(), 3)
+        self.web.refresh_from_db()
+        self.assertEqual(self.web.content_hash, "old")
+
+    def test_staff_without_permissions_is_denied(self):
+        self.client.force_login(User.objects.create_user("staff", password="x", is_staff=True))
+        self.assertEqual(self.client.post(self.url, {"confirm": "yes"}).status_code, 403)
+        self.assertEqual(Chunk.objects.count(), 3)
+
+
+class ClearAdminTests(TestCase):
+    url = reverse("admin:rag_source_clear")
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser("admin", password="x"))
+        self.web = Source.objects.create(title="FTC", publisher="FTC", url="https://ftc.gov/a",
+                                         content_hash="old", last_ingested=timezone.now())
+        self.upload = Source.objects.create(title="Upload", publisher="Me",
+                                            url=f"{UPLOAD_URL_PREFIX}abc")
+        for s in (self.web, self.upload):
+            Chunk.objects.create(source=s, position=0, text="stale", embedding=[0, 1, 0])
+
+    def test_changelist_links_to_clear(self):
+        self.assertContains(self.client.get(reverse("admin:rag_source_changelist")), self.url)
+
+    def test_get_asks_for_confirmation_without_clearing(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "Yes, clear")
+        self.assertNotContains(response, "Yes, clear and re-ingest")
+        self.assertEqual(Chunk.objects.count(), 2)
+
+    def test_post_without_confirm_does_nothing(self):
+        self.client.post(self.url)
+        self.assertEqual(Chunk.objects.count(), 2)
+
+    @patch("rag.ingestion.call_command")
+    def test_confirm_clears_web_chunks_only_without_ingesting(self, cmd):
+        response = self.client.post(self.url, {"confirm": "yes"}, follow=True)
+        cmd.assert_not_called()
+        self.assertFalse(self.web.chunks.exists())
+        self.assertTrue(self.upload.chunks.exists())
+        self.assertTrue(Source.objects.filter(pk=self.web.pk).exists())
+        self.web.refresh_from_db()
+        self.assertEqual((self.web.content_hash, self.web.last_ingested), ("", None))
+        self.assertContains(response, "Cleared 1 chunks")
+
+    def test_staff_without_permissions_is_denied(self):
+        self.client.force_login(User.objects.create_user("staff", password="x", is_staff=True))
+        self.assertEqual(self.client.post(self.url, {"confirm": "yes"}).status_code, 403)
+        self.assertEqual(Chunk.objects.count(), 2)
