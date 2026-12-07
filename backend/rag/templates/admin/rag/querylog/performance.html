@@ -1,0 +1,123 @@
+{% extends "admin/base_site.html" %}
+{% load humanize %}
+
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  .perf-ranges { margin: 0 0 20px; }
+  .perf-ranges a { margin-right: 6px; padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 4px; }
+  .perf-ranges a.selected { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+  .perf-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .perf-card { border: 1px solid var(--border-color); border-radius: 6px; padding: 14px 16px; background: var(--darkened-bg); }
+  .perf-card h3 { margin: 0 0 6px; font-size: 0.8rem; font-weight: normal; text-transform: uppercase; color: var(--body-quiet-color); }
+  .perf-card .value { font-size: 1.8rem; font-weight: 600; }
+  .perf-card .sub { margin-top: 4px; font-size: 0.8rem; color: var(--body-quiet-color); }
+  .perf-card.bad .value { color: var(--error-fg); }
+  .perf-section { margin-bottom: 28px; }
+  .perf-section table { width: 100%; }
+  .perf-section td, .perf-section th { white-space: nowrap; }
+  .perf-bar { height: 10px; border-radius: 3px; background: var(--primary); min-width: 1px; }
+  .perf-bar.fail { background: var(--error-fg); }
+  .perf-bar-cell { width: 30%; }
+  .perf-muted { color: var(--body-quiet-color); }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url 'admin:rag_querylog_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; Performance
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <div class="perf-ranges">
+    Show:
+    {% for r in ranges %}
+      <a href="?days={{ r }}" class="{% if r == days %}selected{% endif %}">{% if r == 1 %}Today{% else %}Last {{ r }} days{% endif %}</a>
+    {% endfor %}
+    <span class="perf-muted">(since {{ start_date|date:"M j, Y" }})</span>
+  </div>
+
+  <div class="perf-cards">
+    <div class="perf-card">
+      <h3>Average response time</h3>
+      <div class="value">{% if summary.avg_ms is not None %}{{ summary.avg_ms|floatformat:0|intcomma }} ms{% else %}&mdash;{% endif %}</div>
+      <div class="sub">
+        Successful only: {% if summary.avg_success_ms is not None %}{{ summary.avg_success_ms|floatformat:0|intcomma }} ms{% else %}&mdash;{% endif %}
+        &middot; slowest: {% if summary.max_ms is not None %}{{ summary.max_ms|floatformat:0|intcomma }} ms{% else %}&mdash;{% endif %}
+      </div>
+    </div>
+    <div class="perf-card">
+      <h3>Total requests</h3>
+      <div class="value">{{ summary.total|intcomma }}</div>
+      <div class="sub">{{ summary.succeeded|intcomma }} answered successfully</div>
+    </div>
+    <div class="perf-card{% if summary.failed %} bad{% endif %}">
+      <h3>Failed requests</h3>
+      <div class="value">{{ summary.failed|intcomma }}</div>
+      <div class="sub">{{ summary.server_errors|intcomma }} server errors &middot; {{ summary.client_errors|intcomma }} client / rate-limit</div>
+    </div>
+    <div class="perf-card{% if summary.failure_rate >= 5 %} bad{% endif %}">
+      <h3>Failure rate</h3>
+      <div class="value">{{ summary.failure_rate }}%</div>
+      <div class="sub">All time: {{ all_time.failure_rate }}% of {{ all_time.total|intcomma }} requests</div>
+    </div>
+  </div>
+
+  <div class="perf-section module">
+    <h2>Daily performance history</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Requests</th>
+          <th>Avg response</th>
+          <th class="perf-bar-cell">Latency trend</th>
+          <th>Slowest</th>
+          <th>Failed</th>
+          <th>Failure rate</th>
+          <th class="perf-bar-cell">Failure trend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in history %}
+        <tr>
+          <td><a href="{% url 'admin:rag_querylog_changelist' %}?timestamp__year={{ row.day|date:'Y' }}&timestamp__month={{ row.day|date:'n' }}&timestamp__day={{ row.day|date:'j' }}">{{ row.day|date:"D, M j" }}</a></td>
+          <td>{{ row.total|intcomma }}</td>
+          <td>{% if row.avg_ms is not None %}{{ row.avg_ms|floatformat:0|intcomma }} ms{% else %}<span class="perf-muted">&mdash;</span>{% endif %}</td>
+          <td class="perf-bar-cell">{% if row.total %}<div class="perf-bar" style="width: {{ row.latency_pct }}%"></div>{% endif %}</td>
+          <td>{% if row.max_ms is not None %}{{ row.max_ms|floatformat:0|intcomma }} ms{% else %}<span class="perf-muted">&mdash;</span>{% endif %}</td>
+          <td>{{ row.failed|intcomma }}</td>
+          <td>{% if row.total %}{{ row.failure_rate }}%{% else %}<span class="perf-muted">&mdash;</span>{% endif %}</td>
+          <td class="perf-bar-cell">{% if row.failed %}<div class="perf-bar fail" style="width: {{ row.failure_rate|floatformat:0 }}%"></div>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="perf-section module">
+    <h2>Failures by cause</h2>
+    {% if failures %}
+    <table>
+      <thead><tr><th>HTTP status</th><th>Cause</th><th>Count</th></tr></thead>
+      <tbody>
+        {% for f in failures %}
+        <tr>
+          <td><a href="{% url 'admin:rag_querylog_changelist' %}?status_code={{ f.status_code }}">{{ f.status_code }}</a></td>
+          <td>{{ f.error_type|default:"(not recorded)" }}</td>
+          <td>{{ f.count|intcomma }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p style="padding: 8px 10px;">No failed requests in this period.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

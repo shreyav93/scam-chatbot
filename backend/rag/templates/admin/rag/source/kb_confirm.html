@@ -1,0 +1,53 @@
+{% extends "admin/base_site.html" %}
+
+{% block bodyclass %}{{ block.super }} delete-confirmation{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url 'admin:rag_source_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  {% if action == "clear" %}
+  <p>
+    This will <strong>delete all {{ chunk_count }} stored chunks and embeddings</strong> for the
+    {{ sources|length }} active web source{{ sources|length|pluralize }} below. The sources themselves stay in the list,
+    but the chatbot will have nothing from them to answer with until you run
+    <a href="{% url 'admin:rag_source_reingest' %}">Clear &amp; re-ingest</a>.
+  </p>
+  {% else %}
+  <p>
+    This will <strong>delete all {{ chunk_count }} stored chunks and embeddings</strong> for the
+    {{ sources|length }} active web source{{ sources|length|pluralize }} below, then fetch every page in
+    <code>sources.json</code> again, re-chunk and re-embed it, even if its content has not changed.
+  </p>
+  <p>
+    It may take a few minutes. If a page can't be fetched, that source will have no content
+    until the next successful ingest. If the run crashes, nothing is changed.
+  </p>
+  {% endif %}
+  {% if upload_count %}
+  <p>{{ upload_count }} uploaded document{{ upload_count|pluralize }} cannot be re-fetched and will be kept as is.</p>
+  {% endif %}
+
+  <h2>Sources to {% if action == "clear" %}clear{% else %}clear and re-ingest{% endif %}</h2>
+  <ul>
+    {% for s in sources %}
+      <li>{{ s.title }} <span class="quiet">({{ s.publisher }})</span></li>
+    {% empty %}
+      <li>No active web sources yet{% if action != "clear" %}; any sources in <code>sources.json</code> will be added{% endif %}.</li>
+    {% endfor %}
+  </ul>
+
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="confirm" value="yes">
+    <input type="submit" value="{% if action == 'clear' %}Yes, clear{% else %}Yes, clear and re-ingest{% endif %}">
+    <a href="{% url 'admin:rag_source_changelist' %}" class="button cancel-link">No, take me back</a>
+  </form>
+</div>
+{% endblock %}

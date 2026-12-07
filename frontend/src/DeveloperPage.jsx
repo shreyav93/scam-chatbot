@@ -264,6 +264,7 @@ export default function DeveloperPage() {
 
     setSuccess(data.message);
     setError("");
+    await loadDashboard();
 
     // Refresh your existing source list and dashboard stats here.
     // Use the same functions you call after adding a source.

@@ -4,6 +4,7 @@ import trafilatura
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 from fastembed import TextEmbedding
+from rag.ingestion import UPLOAD_URL_PREFIX
 from rag.models import Source, Chunk
 import requests
 
@@ -42,7 +43,7 @@ class Command(BaseCommand):
             sources = sources.filter(id=o["source_id"])
 
         for s in sources:
-            if not s.url:
+            if not s.url or s.url.startswith(UPLOAD_URL_PREFIX):
                 self.stdout.write(
                     f"SKIP (no URL; uploaded document): {s.title}"
                 )
