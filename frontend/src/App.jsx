@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import DeveloperPage from "./DeveloperPage";
+import ShareButton from './ShareButton'
 
 async function getAnswer(question) {
   const res = await fetch('/api/ask/', {
@@ -117,6 +118,7 @@ export default function App() {
         id: crypto.randomUUID(), role: 'assistant',
         text: data.answer, sources: data.sources ?? [],
         confidence: data.confidence ?? null,
+        intent: data.intent ?? null,
       }
 
       setMessages((previous) => [...previous, assistantMessage])
@@ -145,12 +147,22 @@ export default function App() {
         </p>
       </header>
 
-      <div className="app-tabs">
-        <button onClick={() => setActiveTab("chat")}>
+      <div className="app-tabs" role="group" aria-label="Choose a page">
+        <button 
+          type="button"
+          className={activeTab === 'chat' ? 'active-tab' : ''}
+          aria-pressed={activeTab === 'chat'}
+          onClick={() => setActiveTab('chat')}
+        >
           Chatbot
         </button>
 
-        <button onClick={() => setActiveTab("developer")}>
+        <button 
+          type="button"
+          className={activeTab === 'developer' ? 'active-tab' : ''}
+          aria-pressed={activeTab === 'developer'}
+          onClick={() => setActiveTab('developer')}
+        >
           For Developers
         </button>
       </div>
@@ -170,9 +182,19 @@ export default function App() {
             </p>
           )}
 
-                {messages.map((message) => (
+                {messages.map((message, index) => (
           <article key={message.id} className={`message message-${message.role}`}>
-            <strong>{message.role === 'user' ? 'You' : 'Scam Support'}</strong>
+            <div className="message-header">
+              <strong>
+                {message.role === 'user' ? 'You' : 'Scam Support'}
+              </strong>
+
+              {message.role === 'assistant' && message.intent && (
+                <span className="intent-badge">
+                  {message.intent.charAt(0).toUpperCase() + message.intent.slice(1)}
+                </span>
+              )}
+            </div>
             <p style={{ whiteSpace: 'pre-wrap' }}>{message.text}</p>
             {message.confidence && <ConfidenceSummary confidence={message.confidence} />}
             {message.sources?.length > 0 && (
@@ -198,6 +220,12 @@ export default function App() {
                     ))}
                 </ol>
               </section>
+            )}
+            {message.role === 'assistant' && (
+              <ShareButton
+                message={message}
+                question={messages[index - 1]?.role === 'user' ? messages[index - 1].text : ''}
+              />
             )}
           </article>
         ))}
@@ -235,7 +263,9 @@ export default function App() {
       )}
       {/* DEVELOPER PAGE */}
       {activeTab === "developer" && (
-        <DeveloperPage />
+        <div className="developer-page">
+          <DeveloperPage />
+        </div>
       )}
 
     </main>

@@ -17,17 +17,24 @@ function getCookie(name) {
   return null;
 }
 
+
 async function apiRequest(endpoint, options = {}) {
   const csrfToken = getCookie("csrftoken");
+
+  const headers = {
+    ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
+    ...options.headers,
+  };
+
+  // Only set JSON Content-Type for requests that aren't file uploads
+  if (!(options.body instanceof FormData)) {
+    headers["Content-Type"] = "application/json";
+  }
 
   const response = await fetch(`${API}${endpoint}`, {
     credentials: "include",
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
-      ...options.headers,
-    },
+    headers,
   });
 
   const data = await response.json().catch(() => ({}));
@@ -55,6 +62,7 @@ export default function DeveloperPage() {
   const [success, setSuccess] = useState("");
   const [ingesting, setIngesting] = useState(false);
   const [ingestionResult, setIngestionResult] = useState(null);
+  const [showUploadForm, setShowUploadForm] = useState(false);
 
   const [loginForm, setLoginForm] = useState({
     username: "",
@@ -188,7 +196,7 @@ export default function DeveloperPage() {
         });
 
         setSuccess(
-          "Source added. Run ingestion to make its content available to the chatbot."
+          "Source added."
         );
       }
 
@@ -242,6 +250,31 @@ export default function DeveloperPage() {
     setIngesting(false);
   }
   }
+
+  async function handleUpload(event) {
+  event.preventDefault();
+
+  const formData = new FormData(event.target);
+
+  try {
+    const data = await apiRequest("/sources/upload/", {
+      method: "POST",
+      body: formData,
+    });
+
+    setSuccess(data.message);
+    setError("");
+    await loadDashboard();
+
+    // Refresh your existing source list and dashboard stats here.
+    // Use the same functions you call after adding a source.
+
+    event.target.reset();
+  } catch (err) {
+    setError(err.message);
+    setSuccess("");
+  }
+}
 
   if (loading) {
     return <p>Loading developer portal...</p>;
@@ -306,26 +339,109 @@ export default function DeveloperPage() {
 
       {/* DATASET MANAGEMENT */}
       <section className="developer-section">
-        <div className="developer-section-heading">
-          <div>
-            <h3>Dataset Management</h3>
-            <p>
-              Manage the trusted information used by the chatbot's
-              retrieval system.
-            </p>
-          </div>
+      <div className="developer-section-heading">
+        <div>
+          <h3>Dataset Management</h3>
+          <p>Manage the information used by the chatbot.</p>
+        </div>
 
+        <div className="dataset-actions">
           <button
+            type="button"
             onClick={() => {
+              const shouldOpen = !showAddForm;
               cancelForm();
-              setShowAddForm(true);
+              setShowUploadForm(false);
+              setShowAddForm(shouldOpen);
               setError("");
               setSuccess("");
             }}
           >
-            + Add Source
+            + Add URL Source
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const shouldOpen = !showUploadForm;
+              cancelForm();
+              setShowUploadForm(shouldOpen);
+              setError("");
+              setSuccess("");
+            }}
+          >
+            + Upload File
           </button>
         </div>
+      </div>
+
+      {showUploadForm && (
+        <form onSubmit={handleUpload} className="source-form upload-form">
+          <h3>Upload a Source</h3>
+
+          <label>
+            Document Title
+            <input
+              name="title"
+              placeholder="Document title"
+              required
+            />
+          </label>
+
+          <label>
+            Publisher
+            <input
+              name="publisher"
+              placeholder="Publisher"
+              required
+            />
+          </label>
+
+          <label>
+            Category
+            <input
+              name="category"
+              placeholder="Category"
+            />
+          </label>
+
+          <label>
+            Channel
+            <input
+              name="channel"
+              placeholder="e.g. text, email, phone"
+            />
+          </label>
+
+          <label>
+            Upload PDF, TXT, or CSV
+            <input
+              name="file"
+              type="file"
+              accept=".pdf,.txt,.csv"
+            />
+          </label>
+
+          <label>
+            Or paste text
+            <textarea
+              name="raw_text"
+              placeholder="Paste source text here..."
+            />
+          </label>
+
+          <div className="source-form-actions">
+            <button type="submit">Upload Source</button>
+
+            <button
+              type="button"
+              onClick={() => setShowUploadForm(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
         {showAddForm && (
           <form className="source-form" onSubmit={handleSaveSource}>
@@ -588,19 +704,16 @@ export default function DeveloperPage() {
 
       {/* DATA INGESTION */}
         <section className="developer-section">
-        <h3>Data Ingestion</h3>
+        {/* <h3>Data Ingestion</h3> */}
 
-        <p>
-            Fetch trusted sources, extract webpage content, and generate
-            embeddings for the chatbot's knowledge base.
-        </p>
+       
 
         <button
             type="button"
             onClick={handleIngest}
             disabled={ingesting}
         >
-            {ingesting ? "Ingesting..." : "Run Ingestion"}
+            {ingesting ? "Refreshing..." : "Refresh Sources"}
         </button>
 
         {ingestionResult && (
@@ -641,10 +754,9 @@ export default function DeveloperPage() {
         )}
         </section>
 
-      {/* USAGE STATISTICS */}
+      {/* USAGE STATISTICS
       <section className="developer-section">
         <h3>Knowledge Base Statistics</h3>
-        <p>Monitor the current contents of your chatbot's knowledge base.</p>
 
         <div className="developer-stats">
           <div className="stat-card">
@@ -667,7 +779,7 @@ export default function DeveloperPage() {
             <p>Total Chunks</p>
           </div>
         </div>
-      </section>
+      </section> */}
     </div>
   );
 }
