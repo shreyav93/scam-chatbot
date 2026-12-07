@@ -185,7 +185,9 @@ export default function App() {
                 {messages.map((message, index) => (
           <article key={message.id} className={`message message-${message.role}`}>
             <div className="message-header">
-              <strong>{message.role === 'user' ? 'You' : 'Scam Support'}</strong>
+              <strong>
+                {message.role === 'user' ? 'You' : 'Scam Support'}
+              </strong>
 
               {message.role === 'assistant' && message.intent && (
                 <span className="intent-badge">
