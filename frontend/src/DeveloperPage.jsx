@@ -338,92 +338,106 @@ export default function DeveloperPage() {
 
       {/* DATASET MANAGEMENT */}
       <section className="developer-section">
-        <div className="developer-section-heading">
+      <div className="developer-section-heading">
         <div>
-            <h3>Dataset Management</h3>
-            <p>
-            Manage the  information used by the chatbot.
-            </p>
+          <h3>Dataset Management</h3>
+          <p>Manage the information used by the chatbot.</p>
         </div>
 
-        {showUploadForm && (
-            <form onSubmit={handleUpload} className="source-form">
-                <h3>Upload a Source</h3>
-
-                <input
-                name="title"
-                placeholder="Document Title"
-                required
-                />
-
-                <input
-                name="publisher"
-                placeholder="Publisher"
-                required
-                />
-
-                <input
-                name="category"
-                placeholder="Category"
-                />
-
-                <input
-                name="channel"
-                placeholder="Channel"
-                />
-
-                <label>Upload PDF, TXT, or CSV</label>
-                <input
-                name="file"
-                type="file"
-                accept=".pdf,.txt,.csv"
-                />
-
-                <label>Or paste text</label>
-                <textarea
-                name="raw_text"
-                placeholder="Paste source text here..."
-                />
-
-                <div>
-                <button type="submit">Upload Source</button>
-
-                <button
-                    type="button"
-                    onClick={() => setShowUploadForm(false)}
-                >
-                    Cancel
-                </button>
-                </div>
-            </form>
-            )}
-
-        <div className="source-actions">
-            <button
+        <div className="dataset-actions">
+          <button
             type="button"
             onClick={() => {
-                cancelForm();
-                setShowAddForm(true);
-                setError("");
-                setSuccess("");
+              cancelForm();
+              setShowUploadForm(!showUploadForm);
+              setError("");
+              setSuccess("");
             }}
-            >
+          >
             + Add URL Source
-            </button>
+          </button>
 
-            <button
+          <button
             type="button"
             onClick={() => {
-                cancelForm();
-                setShowUploadForm(!showUploadForm);
-                setError("");
-                setSuccess("");
+              cancelForm();
+              setShowUploadForm(!showUploadForm);
+              setError("");
+              setSuccess("");
             }}
-            >
+          >
             + Upload File
+          </button>
+        </div>
+      </div>
+
+      {showUploadForm && (
+        <form onSubmit={handleUpload} className="source-form upload-form">
+          <h3>Upload a Source</h3>
+
+          <label>
+            Document Title
+            <input
+              name="title"
+              placeholder="Document title"
+              required
+            />
+          </label>
+
+          <label>
+            Publisher
+            <input
+              name="publisher"
+              placeholder="Publisher"
+              required
+            />
+          </label>
+
+          <label>
+            Category
+            <input
+              name="category"
+              placeholder="Category"
+            />
+          </label>
+
+          <label>
+            Channel
+            <input
+              name="channel"
+              placeholder="e.g. text, email, phone"
+            />
+          </label>
+
+          <label>
+            Upload PDF, TXT, or CSV
+            <input
+              name="file"
+              type="file"
+              accept=".pdf,.txt,.csv"
+            />
+          </label>
+
+          <label>
+            Or paste text
+            <textarea
+              name="raw_text"
+              placeholder="Paste source text here..."
+            />
+          </label>
+
+          <div className="source-form-actions">
+            <button type="submit">Upload Source</button>
+
+            <button
+              type="button"
+              onClick={() => setShowUploadForm(false)}
+            >
+              Cancel
             </button>
-        </div>
-        </div>
+          </div>
+        </form>
+      )}
 
         {showAddForm && (
           <form className="source-form" onSubmit={handleSaveSource}>

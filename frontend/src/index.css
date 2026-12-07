@@ -1,165 +1,141 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #243247;
+  background: #f4f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+
+  --primary: #4338ca;
+  --primary-hover: #3730a3;
+  --border: #dce2ec;
+  --muted: #5e6c80;
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  background: #fff;
-  color: #6b6375;
-  font-family: system-ui, sans-serif;
-  font-size: 18px;
-  line-height: 1.5;
-  /* padding: 2rem 2rem; */
+  min-width: 320px;
+  font-size: 16px;
+  line-height: 1.65;
 }
 
 #root {
-  width: 1126px;
-  max-width: 1126px;
-  margin: 0 auto;
-  text-align: center;
-  padding: 1rem;
-  /* border-inline: 1px solid var(--border); */
-  min-height: 100svh;
-}
-
-form {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-}
-
-button,
-textarea {
-  font: inherit
-}
-
-textarea {
   width: 100%;
-  max-width: 700px;
-  padding: 0.75rem;
-  background: #fff;
-  color: #08060d;
-  border: 1px solid #636375;
-  border-radius: 8px;
-  resize: vertical;
+  max-width: 1120px;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
 }
 
-.message {
+h1,
+h2,
+h3,
+h4 {
+  color: #18243b;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: clamp(30px, 5vw, 44px);
+  letter-spacing: -1.5px;
+}
+
+h2 {
+  font-size: 24px;
+}
+
+p {
+  margin: 0 0 16px;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
 
-:focus-visible {
-  outline: 3px solid #3335d2;
-  /* outline-offset: 4px; */
+a:hover {
+  color: var(--primary-hover);
 }
 
-.confidence {
-  max-width: 700px;
-  margin: 1rem auto;
-  padding: 0.75rem 1rem;
-  border: 2px solid #636375;
-  border-left-width: 8px;
-  border-radius: 8px;
-  text-align: left;
-  color: #08060d;
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
 
-.confidence h2 {
-  font-size: 1rem;
-  margin: 0 0 0.25rem;
-}
-
-.confidence meter {
-  width: 100%;
-  height: 1.25rem;
-  margin: 0.25rem 0 0.5rem;
-}
-
-.confidence-high { border-color: #1b7f3b; }
-.confidence-medium { border-color: #a86200; }
-.confidence-low { border-color: #b3261e; }
-
-.confidence-caveat,
-.source-authority {
-  font-size: 0.9em;
-  color: #4a4656;
-}
-
-.confidence details {
-  margin-top: 0.5rem;
-}
-
-@media (max-width: 1024px) {
-  body {
-    font-size: 16px;
-  }
-}
-
-/* Share button */
-.share {
-  max-width: 700px;
-  margin: 1rem auto 0;
-  text-align: left;
-}
-
-.share-toggle,
-.share-actions button,
+button,
 .share-link {
-  display: inline-block;
   min-height: 44px;
-  padding: 0.5rem 1.1rem;
+  padding: 10px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   background: #fff;
-  color: #25205c;
-  border: 2px solid #25205c;
-  border-radius: 8px;
+  color: #334155;
   font-weight: 600;
-  text-decoration: none;
   cursor: pointer;
+  transition: background 150ms, border-color 150ms;
 }
 
-.share-toggle:hover,
-.share-actions button:hover,
+button:hover,
 .share-link:hover {
-  background: #25205c;
-  color: #fff;
+  background: #eef2ff;
+  border-color: #a5b4fc;
 }
 
-.share-panel {
-  margin-top: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid #636375;
-  border-radius: 8px;
-  color: #08060d;
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
-.share-panel p {
-  margin: 0 0 0.5rem;
+input,
+textarea,
+select {
+  max-width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #b8c3d4;
+  border-radius: 10px;
+  background: #fff;
+  color: #18243b;
 }
 
-.share-check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
 }
 
-.share-check input {
-  width: 1.25rem;
-  height: 1.25rem;
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  accent-color: var(--primary);
 }
 
-.share-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+:focus-visible {
+  outline: 3px solid #6366f1;
+  outline-offset: 3px;
 }
 
-.share-status {
-  min-height: 1.5em;
-  margin: 0.5rem 0 0;
-  color: #1b7f3b;
+summary {
+  cursor: pointer;
   font-weight: 600;
+}
+
+details p,
+details ul {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  #root {
+    padding: 24px 16px 40px;
+  }
 }
 
 /* :root {
