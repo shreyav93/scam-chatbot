@@ -349,8 +349,10 @@ export default function DeveloperPage() {
           <button
             type="button"
             onClick={() => {
+              const shouldOpen = !showAddForm;
               cancelForm();
-              setShowUploadForm(!showUploadForm);
+              setShowUploadForm(false);
+              setShowAddForm(shouldOpen);
               setError("");
               setSuccess("");
             }}
@@ -361,8 +363,9 @@ export default function DeveloperPage() {
           <button
             type="button"
             onClick={() => {
+              const shouldOpen = !showUploadForm;
               cancelForm();
-              setShowUploadForm(!showUploadForm);
+              setShowUploadForm(shouldOpen);
               setError("");
               setSuccess("");
             }}
