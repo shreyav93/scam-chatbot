@@ -3,11 +3,8 @@ import hashlib
 import io
 import os
 import re
-<<<<<<< HEAD
 import unicodedata
-=======
 import uuid
->>>>>>> origin/main
 
 from django.core.management import call_command
 from django.db import transaction
@@ -20,9 +17,7 @@ from .service import _embedder   # shared, cached model (loads on first use)
 
 ALLOWED = {".pdf", ".txt", ".csv"}
 MAX_BYTES = 5 * 1024 * 1024
-<<<<<<< HEAD
 QUOTES = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-"}
-=======
 UPLOAD_URL_PREFIX = "https://uploads.invalid/"
 
 
@@ -59,7 +54,6 @@ def rebuild_knowledge_base():
                               if (m := re.search(r"\((\d+) chunks\)$", l))),
         "failed": [l for l in stderr.getvalue().splitlines() if l.startswith("SKIP")],
     }
->>>>>>> origin/main
 
 
 def chunk_text(text: str, max_words: int = 150, overlap: int = 20):
@@ -99,29 +93,26 @@ def chunk_text(text: str, max_words: int = 150, overlap: int = 20):
     current.append(p)
     count += len(words)
   flush()
-  return chunks
+
+  # fold tiny fragments (under 20 words) into the previous chunk so no text is lost
+  out = []
+  for c in chunks:
+    if out and len(c.split()) < 20:
+      out[-1] += "\n\n" + c
+    else:
+      out.append(c)
+  return out
 
 
 
 def ingest_document(title, publisher, url, text, category="", channel=""):
-<<<<<<< HEAD
-  text = clean_text(text.strip())
-  if not text:
-    raise ValueError("No readable text found.")
-  content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-  text_chunks = [c for c in chunk_text(text) if len(c.split()) >= 20]
-  if not text_chunks:
-    raise ValueError("Not enough usable text after cleaning.")
-  vectors = list(_embedder().embed(text_chunks))   # slow step first, outside the transaction
-=======
-    text = text.strip()
+    text = clean_text(text.strip())
     if not text:
         raise ValueError("No readable text found.")
 
     content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
     text_chunks = chunk_text(text)
-    vectors = list(_embedder().embed(text_chunks))
+    vectors = list(_embedder().embed(text_chunks))   # slow step first, outside the transaction
 
     # Give uploads without a URL a unique internal identifier.
     if not url:
@@ -148,7 +139,6 @@ def ingest_document(title, publisher, url, text, category="", channel=""):
         )
 
     return source
->>>>>>> origin/main
 
 
 
