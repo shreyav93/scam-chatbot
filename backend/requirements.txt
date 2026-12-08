@@ -12,3 +12,4 @@ dj-database-url
 psycopg[binary]
 gunicorn
 whitenoise
+django-cors-headers
