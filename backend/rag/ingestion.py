@@ -3,18 +3,21 @@ import hashlib
 import io
 import os
 import re
+import unicodedata
 import uuid
 
 from django.core.management import call_command
 from django.db import transaction
 from django.utils import timezone
 from pypdf import PdfReader
+from collections import Counter
 
 from .models import Chunk, Source
 from .service import _embedder   # shared, cached model (loads on first use)
 
 ALLOWED = {".pdf", ".txt", ".csv"}
 MAX_BYTES = 5 * 1024 * 1024
+QUOTES = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-"}
 UPLOAD_URL_PREFIX = "https://uploads.invalid/"
 
 
@@ -53,26 +56,63 @@ def rebuild_knowledge_base():
     }
 
 
-def chunk_text(text: str, chunk_size: int = 250, overlap: int = 40):
-  """Splits text into overlapping chunks (250 words fits the embedding model's limit)."""
-  words = text.split()
-  chunks = []
-  for i in range(0, len(words), chunk_size - overlap):
-    chunks.append(" ".join(words[i : i + chunk_size]))
-    if i + chunk_size >= len(words):
-      break
-  return chunks
+def chunk_text(text: str, max_words: int = 150, overlap: int = 20):
+  """Paragraph-aware chunking: keeps each topic together and starts chunks at clean boundaries."""
+  paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+  merged, i = [], 0
+  while i < len(paras):
+    p = paras[i]
+    is_heading = len(p.split()) <= 8 and not p.endswith((".", "!", "?"))
+    if is_heading and i + 1 < len(paras):
+      merged.append(p + "\n" + paras[i + 1])   # glue a heading to the paragraph below it
+      i += 2
+    else:
+      merged.append(p)
+      i += 1
+
+  chunks, current, count = [], [], 0
+
+  def flush():
+    nonlocal current, count
+    if current:
+      chunks.append("\n\n".join(current))
+      current, count = [], 0
+
+  for p in merged:
+    words = p.split()
+    if len(words) > max_words:
+      flush()
+      step = max_words - overlap
+      for s in range(0, len(words), step):
+        chunks.append(" ".join(words[s : s + max_words]))
+        if s + max_words >= len(words):
+          break
+      continue
+    if count + len(words) > max_words:
+      flush()
+    current.append(p)
+    count += len(words)
+  flush()
+
+  # fold tiny fragments (under 20 words) into the previous chunk so no text is lost
+  out = []
+  for c in chunks:
+    if out and len(c.split()) < 20:
+      out[-1] += "\n\n" + c
+    else:
+      out.append(c)
+  return out
 
 
 
 def ingest_document(title, publisher, url, text, category="", channel=""):
-    text = text.strip()
+    text = clean_text(text.strip())
     if not text:
         raise ValueError("No readable text found.")
 
     content_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
     text_chunks = chunk_text(text)
-    vectors = list(_embedder().embed(text_chunks))
+    vectors = list(_embedder().embed(text_chunks))   # slow step first, outside the transaction
 
     # Give uploads without a URL a unique internal identifier.
     if not url:
@@ -103,7 +143,6 @@ def ingest_document(title, publisher, url, text, category="", channel=""):
 
 
 def extract_text(data: bytes, ext: str) -> str:
-  """Turns an uploaded file's bytes into plain text."""
   if ext == ".pdf":
     try:
       reader = PdfReader(io.BytesIO(data))
@@ -117,7 +156,6 @@ def extract_text(data: bytes, ext: str) -> str:
 
 
 def ingest_upload(cleaned):
-  """Takes form.cleaned_data: a file OR pasted text, then hands off to ingest_document."""
   uploaded = cleaned.get("file")
   if uploaded:
     ext = os.path.splitext(uploaded.name)[1].lower()
@@ -136,3 +174,19 @@ def ingest_upload(cleaned):
       category=cleaned.get("category", ""),
       channel=cleaned.get("channel", ""),
   )
+
+def clean_text(text: str) -> str:
+  text = unicodedata.normalize("NFKC", text)                  
+  for fancy, plain in QUOTES.items():                          
+    text = text.replace(fancy, plain)
+  text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text)   
+  text = re.sub(r"-\n(?=[a-z])", "", text)                    
+  lines = [ln.strip() for ln in text.splitlines()]
+  lines = [ln for ln in lines
+           if not re.fullmatch(r"(page\s*)?\d{1,3}(\s*of\s*\d{1,3})?", ln, re.I)]   
+  counts = Counter(ln for ln in lines if ln)                   
+  lines = [ln for ln in lines if not (ln and len(ln.split()) <= 8 and counts[ln] >= 2)]
+  text = "\n".join(lines)
+  text = re.sub(r"\n{3,}", "\n\n", text)                      
+  text = re.sub(r"[ \t]+", " ", text)                        
+  return text.strip()
